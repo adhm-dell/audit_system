@@ -1,0 +1,34 @@
+# ==============================================
+# Docker Compose - PRODUCTION Reverse Proxy Override
+# ==============================================
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.docker up -d --build
+# Or simply: ./deploy.sh
+# ==============================================
+
+services:
+  postgres:
+    container_name: fr3on_audit-postgres
+
+  redis:
+    container_name: fr3on_audit-redis
+
+  app:
+    container_name: fr3on_audit-app
+
+  web:
+    container_name: fr3on_audit-web
+    # No host port — traffic arrives through fr3on-reverse-proxy over fr3on-proxy-net
+    networks:
+      - audit_internal
+      - fr3on-proxy-net
+
+  worker:
+    container_name: fr3on_audit-worker
+
+  scheduler:
+    container_name: fr3on_audit-scheduler
+
+networks:
+  fr3on-proxy-net:
+    external: true

@@ -1,0 +1,5 @@
+# Auto-loaded when running `docker compose up -d` standalone (ignored when `-f` is used).
+services:
+  web:
+    ports:
+      - "${APP_HTTP_PORT:-8080}:80"
