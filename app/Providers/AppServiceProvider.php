@@ -19,6 +19,7 @@ use App\Observers\OwnerDepositObserver;
 use App\Services\DebtService;
 use App\Services\NotificationService;
 use App\Services\SafeBalanceService;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -47,24 +48,25 @@ class AppServiceProvider extends ServiceProvider
         Expense::observe(ExpenseObserver::class);
         DebtPayment::observe(DebtPaymentObserver::class);
 
-        // Allow all actions for the local app
-        \Illuminate\Support\Facades\Gate::before(function ($user, $ability) {
-            return true;
-        });
+        if (str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
 
         // Failsafe: Ensure admin user exists for fresh installations
-        try {
-            if (\App\Models\User::count() === 0) {
-                \App\Models\User::create([
-                    'name' => 'Admin',
-                    'email' => 'admin@admin.com',
-                    'password' => 'adminadmin',
-                    'role' => 'owner_admin',
-                    'is_active' => true,
-                ]);
+        if (! $this->app->runningInConsole()) {
+            try {
+                if (\App\Models\User::count() === 0) {
+                    \App\Models\User::create([
+                        'name' => 'Admin',
+                        'email' => 'admin@admin.com',
+                        'password' => 'adminadmin',
+                        'role' => 'owner_admin',
+                        'is_active' => true,
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                // Ignore if tables don't exist yet
             }
-        } catch (\Exception $e) {
-            // Ignore if tables don't exist yet
         }
     }
 }

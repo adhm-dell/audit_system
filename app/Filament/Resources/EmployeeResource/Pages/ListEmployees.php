@@ -20,6 +20,7 @@ class ListEmployees extends ListRecords
                 ->label('قفل مرتبات الشهر')
                 ->color('success')
                 ->icon('heroicon-o-banknotes')
+                ->visible(fn (): bool => auth()->user()?->canEdit() ?? false)
                 ->form([
                     Forms\Components\DatePicker::make('month')
                         ->label('الشهر')

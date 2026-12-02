@@ -35,28 +35,28 @@ class DatabaseSeeder extends Seeder
                 'threshold_amount' => 5000.00,
                 'days_before_due' => null,
                 'is_enabled' => true,
-                'notify_roles' => json_encode(['owner_admin', 'accountant']),
+                'notify_roles' => ['owner_admin', 'accountant'],
             ],
             [
                 'type' => 'low_digital_balance',
                 'threshold_amount' => 5000.00,
                 'days_before_due' => null,
                 'is_enabled' => true,
-                'notify_roles' => json_encode(['owner_admin', 'accountant']),
+                'notify_roles' => ['owner_admin', 'accountant'],
             ],
             [
                 'type' => 'installment_due_soon',
                 'threshold_amount' => null,
                 'days_before_due' => 7,
                 'is_enabled' => true,
-                'notify_roles' => json_encode(['owner_admin', 'accountant']),
+                'notify_roles' => ['owner_admin', 'accountant'],
             ],
             [
                 'type' => 'installment_overdue',
                 'threshold_amount' => null,
                 'days_before_due' => 0,
                 'is_enabled' => true,
-                'notify_roles' => json_encode(['owner_admin']),
+                'notify_roles' => ['owner_admin'],
             ],
         ];
 

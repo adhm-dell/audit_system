@@ -1,0 +1,170 @@
+x-app-env: &app-env
+  FALLBACK_APP_KEY: ${APP_KEY:-}
+  TZ: Africa/Cairo
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: 5432
+  REDIS_CLIENT: phpredis
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  CACHE_STORE: redis
+  SESSION_DRIVER: redis
+  QUEUE_CONNECTION: redis
+  FILESYSTEM_DISK: local
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file:
+      - path: .env.docker
+        required: false
+    entrypoint:
+      - sh
+      - -c
+      - |
+        export POSTGRES_DB="$${DB_DATABASE:-audit_system}"
+        export POSTGRES_USER="$${DB_USERNAME:-audit_user}"
+        export POSTGRES_PASSWORD="$${DB_PASSWORD:-audit_secret_change_me}"
+        exec docker-entrypoint.sh postgres
+    environment:
+      TZ: Africa/Cairo
+      PGTZ: Africa/Cairo
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${DB_USERNAME:-audit_user}\" -d \"$${DB_DATABASE:-audit_system}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - audit_internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    env_file:
+      - path: .env.docker
+        required: false
+    command:
+      - sh
+      - -c
+      - |
+        PASS="$${REDIS_PASSWORD:-audit_redis_secret_change_me}"
+        if [ "$$PASS" = "null" ] || [ -z "$$PASS" ]; then
+          exec redis-server --appendonly yes
+        else
+          exec redis-server --appendonly yes --requirepass "$$PASS"
+        fi
+    environment:
+      TZ: Africa/Cairo
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          PASS="$${REDIS_PASSWORD:-audit_redis_secret_change_me}"
+          if [ "$$PASS" = "null" ] || [ -z "$$PASS" ]; then
+            redis-cli ping | grep -q PONG
+          else
+            redis-cli -a "$$PASS" ping | grep -q PONG
+          fi
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - audit_internal
+
+  app:
+    build:
+      context: .
+      target: app
+    restart: unless-stopped
+    env_file:
+      - path: .env.docker
+        required: false
+    environment:
+      <<: *app-env
+      CONTAINER_ROLE: app
+    volumes:
+      - app_storage:/var/www/html/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - audit_internal
+
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    ports:
+      - "${APP_HTTP_PORT:-8080}:80"
+    volumes:
+      - app_storage:/var/www/html/storage:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - audit_internal
+
+  worker:
+    build:
+      context: .
+      target: app
+    restart: unless-stopped
+    env_file:
+      - path: .env.docker
+        required: false
+    environment:
+      <<: *app-env
+      CONTAINER_ROLE: worker
+    volumes:
+      - app_storage:/var/www/html/storage
+    depends_on:
+      app:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - audit_internal
+
+  scheduler:
+    build:
+      context: .
+      target: app
+    restart: unless-stopped
+    env_file:
+      - path: .env.docker
+        required: false
+    environment:
+      <<: *app-env
+      CONTAINER_ROLE: scheduler
+    volumes:
+      - app_storage:/var/www/html/storage
+    depends_on:
+      app:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - audit_internal
+
+volumes:
+  postgres_data:
+  redis_data:
+  app_storage:
+
+networks:
+  audit_internal:
+    driver: bridge

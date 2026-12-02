@@ -21,7 +21,7 @@ class ViewDebt extends ViewRecord
                 ->requiresConfirmation()
                 ->modalHeading('تأكيد الإلغاء')
                 ->modalDescription('هل أنت متأكد من إلغاء هذه المديونية؟ لن يمكن التراجع.')
-                ->visible(fn() => $this->record->status === 'active')
+                ->visible(fn() => $this->record->status === 'active' && (auth()->user()?->isOwnerAdmin() ?? false))
                 ->action(function () {
                     $this->record->update(['status' => 'cancelled']);
                     $this->redirect($this->getResource()::getUrl('view', ['record' => $this->record]));

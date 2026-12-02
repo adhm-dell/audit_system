@@ -11,3 +11,4 @@ Artisan::command('inspire', function () {
 // ── Scheduled Commands ──
 Schedule::command('installments:mark-overdue')->daily()->at('00:30');
 Schedule::command('notifications:check-thresholds')->daily()->at('01:00');
+Schedule::command('backup:database --scheduled')->everyMinute()->withoutOverlapping();

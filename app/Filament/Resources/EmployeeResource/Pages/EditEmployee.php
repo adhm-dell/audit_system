@@ -138,7 +138,7 @@ class EditEmployee extends EditRecord
                         ->success()
                         ->send();
                 })
-                ->visible(fn () => $this->record->getNetSalaryForMonth(now()->month, now()->year) > 0),
+                ->visible(fn () => (auth()->user()?->canEdit() ?? false) && $this->record->getNetSalaryForMonth(now()->month, now()->year) > 0),
             Actions\DeleteAction::make(),
         ];
     }

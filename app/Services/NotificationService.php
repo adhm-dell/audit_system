@@ -108,8 +108,16 @@ class NotificationService
      * Send notification to users matching specified roles.
      * Avoids duplicating the exact same message on the same day.
      */
-    protected function notifyRoles(array $roles, string $type, string $message, $related = null): void
+    protected function notifyRoles(array|string $roles, string $type, string $message, $related = null): void
     {
+        if (is_string($roles)) {
+            $roles = json_decode($roles, true) ?: [];
+        }
+
+        if (empty($roles)) {
+            return;
+        }
+
         $users = User::whereIn('role', $roles)
             ->where('is_active', true)
             ->get();

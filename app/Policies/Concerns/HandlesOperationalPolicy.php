@@ -1,18 +1,18 @@
 <?php
 
-namespace App\Policies;
+namespace App\Policies\Concerns;
 
-use App\Models\CapitalExpense;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
 
-class CapitalExpensePolicy
+trait HandlesOperationalPolicy
 {
     public function viewAny(User $user): bool
     {
         return true;
     }
 
-    public function view(User $user, CapitalExpense $expense): bool
+    public function view(User $user, Model $record): bool
     {
         return true;
     }
@@ -22,12 +22,12 @@ class CapitalExpensePolicy
         return $user->canEdit();
     }
 
-    public function update(User $user, CapitalExpense $expense): bool
+    public function update(User $user, Model $record): bool
     {
         return $user->canEdit();
     }
 
-    public function delete(User $user, CapitalExpense $expense): bool
+    public function delete(User $user, Model $record): bool
     {
         return $user->isOwnerAdmin();
     }
