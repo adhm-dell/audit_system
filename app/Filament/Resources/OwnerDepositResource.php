@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\OwnerDepositResource\Pages;
+use App\Models\FawryMachine;
 use App\Models\Owner;
 use App\Models\OwnerDeposit;
 use Filament\Forms;
@@ -66,7 +67,35 @@ class OwnerDepositResource extends Resource
                             ->label('مبلغ فوري')
                             ->numeric()
                             ->default(0)
-                            ->prefix('ج.م'),
+                            ->prefix('ج.م')
+                            ->live(debounce: 250)
+                            ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set): void {
+                                if (floatval($state ?? 0) > 0) {
+                                    if (! $get('fawry_machine_id')) {
+                                        $set('fawry_machine_id', FawryMachine::where('code', 'reception')->value('id'));
+                                    }
+                                    if (! $get('fawry_wallet_type')) {
+                                        $set('fawry_wallet_type', 'main');
+                                    }
+                                }
+                            }),
+
+                        Forms\Components\Select::make('fawry_machine_id')
+                            ->label('ماكينة فوري')
+                            ->options(fn () => FawryMachine::where('is_active', true)->pluck('name', 'id'))
+                            ->default(fn () => FawryMachine::where('code', 'reception')->value('id'))
+                            ->visible(fn (Forms\Get $get): bool => floatval($get('fawry_amount') ?? 0) > 0)
+                            ->required(fn (Forms\Get $get): bool => floatval($get('fawry_amount') ?? 0) > 0),
+
+                        Forms\Components\Select::make('fawry_wallet_type')
+                            ->label('نوع رصيد فوري')
+                            ->options([
+                                'main' => 'الرصيد الرئيسي (للشحن والمصاريف)',
+                                'cashout' => 'كاش أوت',
+                            ])
+                            ->default('main')
+                            ->visible(fn (Forms\Get $get): bool => floatval($get('fawry_amount') ?? 0) > 0)
+                            ->required(fn (Forms\Get $get): bool => floatval($get('fawry_amount') ?? 0) > 0),
 
                         Forms\Components\Textarea::make('notes')
                             ->label('ملاحظات (مثال: رصيد افتتاحي)')

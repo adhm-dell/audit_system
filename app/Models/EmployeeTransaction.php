@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class EmployeeTransaction extends Model
 {
@@ -12,6 +14,8 @@ class EmployeeTransaction extends Model
         'amount',
         'transaction_date',
         'notes',
+        'reference_type',
+        'reference_id',
     ];
 
     protected function casts(): array
@@ -22,8 +26,13 @@ class EmployeeTransaction extends Model
         ];
     }
 
-    public function employee()
+    public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    public function reference(): MorphTo
+    {
+        return $this->morphTo();
     }
 }

@@ -17,7 +17,13 @@ class SafeBalanceWidget extends BaseWidget
         $instapay = $service->getInstapayBalance();
         $wallet = $service->getWalletBalance();
         $fawry = $service->getFawryBalance();
-        $total = $cash + $instapay + $wallet + $fawry;
+        $digitalTotal = $service->getDigitalBalance();
+        $digitalAdjustment = round($digitalTotal - ($instapay + $wallet + $fawry), 2);
+        $total = $cash + $digitalTotal;
+
+        $totalDescription = $digitalAdjustment != 0.0
+            ? 'الكاش + الشبكة (تسويات الشبكة العامة: ' . number_format($digitalAdjustment, 2) . ' ج.م)'
+            : 'الكاش + جميع القنوات الرقمية';
 
         return [
             Stat::make('رصيد الكاش', number_format($cash, 2) . ' ج.م')
@@ -37,7 +43,7 @@ class SafeBalanceWidget extends BaseWidget
                 ->icon('heroicon-o-credit-card'),
 
             Stat::make('الإجمالي', number_format($total, 2) . ' ج.م')
-                ->description('الكاش + جميع القنوات الرقمية')
+                ->description($totalDescription)
                 ->color($total >= 0 ? 'success' : 'danger')
                 ->icon('heroicon-o-building-library'),
         ];

@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasEnvelopeAdjustments;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class DailyEnvelope extends Model
 {
+    use HasEnvelopeAdjustments;
+
     protected $fillable = [
         'envelope_date',
         'cash_total',
@@ -19,6 +21,11 @@ class DailyEnvelope extends Model
         'expenses_total',
         'expenses_paid_from',
         'expenses_already_deducted',
+        'shortage_amount',
+        'shortage_source',
+        'shortage_employee_id',
+        'surplus_amount',
+        'surplus_source',
         'net_cash_to_safe',
         'net_digital',
         'notes',
@@ -34,6 +41,8 @@ class DailyEnvelope extends Model
             'network_fawry_total' => 'decimal:2',
             'network_total' => 'decimal:2',
             'expenses_total' => 'decimal:2',
+            'shortage_amount' => 'decimal:2',
+            'surplus_amount' => 'decimal:2',
             'net_cash_to_safe' => 'decimal:2',
             'net_digital' => 'decimal:2',
             'expenses_already_deducted' => 'boolean',
@@ -44,8 +53,10 @@ class DailyEnvelope extends Model
     protected static function booted(): void
     {
         static::saving(function (DailyEnvelope $envelope) {
-            $envelope->network_total = $envelope->network_instapay_total + $envelope->network_wallet_total + $envelope->network_fawry_total;
-            // Removed expenses_total sum here, we handle it via observer or manually.
+            $envelope->network_total = (float) $envelope->network_instapay_total
+                + (float) $envelope->network_wallet_total
+                + (float) $envelope->network_fawry_total;
+            $envelope->normalizeAdjustments();
             $envelope->computeNetValues();
         });
     }
@@ -53,36 +64,31 @@ class DailyEnvelope extends Model
     public function recalculate(): void
     {
         $this->expenses_total = $this->items()->sum('amount');
+        $this->normalizeAdjustments();
         $this->computeNetValues();
         $this->saveQuietly();
-        
+
         // Let observer handle recreating the transactions
         event('eloquent.saved: App\Models\DailyEnvelope', $this);
     }
 
     public function computeNetValues(): void
     {
-        if ($this->expenses_already_deducted) {
-            // Expenses already deducted from the offline POS totals
-            $this->net_cash_to_safe = $this->cash_total;
-            $this->net_digital = $this->network_total;
-        } else {
+        $cashNet = (float) $this->cash_total;
+        $digitalNet = (float) $this->network_total;
+
+        if (! $this->expenses_already_deducted) {
             if ($this->expenses_paid_from === 'cash') {
-                $this->net_cash_to_safe = $this->cash_total - $this->expenses_total;
-                $this->net_digital = $this->network_total;
+                $cashNet -= (float) $this->expenses_total;
             } else {
-                $this->net_cash_to_safe = $this->cash_total;
-                $this->net_digital = $this->network_total - $this->expenses_total;
+                $digitalNet -= (float) $this->expenses_total;
             }
         }
+
+        [$this->net_cash_to_safe, $this->net_digital] = $this->applyAdjustmentOffsets($cashNet, $digitalNet);
     }
 
     // ── Relations ──
-    public function safeTransactions(): MorphMany
-    {
-        return $this->morphMany(SafeTransaction::class, 'reference');
-    }
-
     public function items(): HasMany
     {
         return $this->hasMany(DailyEnvelopeItem::class);

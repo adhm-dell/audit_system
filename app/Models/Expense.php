@@ -3,9 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
-
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Expense extends Model
 {
@@ -13,10 +12,12 @@ class Expense extends Model
         'expense_date',
         'title',
         'category',
+        'amount',
         'cash_amount',
         'instapay_amount',
         'wallet_amount',
         'fawry_amount',
+        'fawry_machine_id',
         'employee_id',
         'paid_to',
         'attachment_path',
@@ -27,6 +28,7 @@ class Expense extends Model
     {
         return [
             'expense_date' => 'date',
+            'amount' => 'decimal:2',
             'cash_amount' => 'decimal:2',
             'instapay_amount' => 'decimal:2',
             'wallet_amount' => 'decimal:2',
@@ -34,9 +36,32 @@ class Expense extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saving(function (Expense $expense): void {
+            $splitTotal = $expense->total_amount;
+            if ($splitTotal <= 0 && (float) ($expense->amount ?? 0) > 0) {
+                $amt = (float) $expense->amount;
+                $expense->cash_amount = $amt;
+            } else {
+                $expense->amount = $splitTotal;
+            }
+
+            if (floatval($expense->fawry_amount ?? 0) <= 0) {
+                $expense->fawry_machine_id = null;
+            }
+        });
+    }
+
     public function getTotalAmountAttribute(): float
     {
-        return ($this->cash_amount ?? 0) + ($this->instapay_amount ?? 0) + ($this->wallet_amount ?? 0) + ($this->fawry_amount ?? 0);
+        return round(
+            (float) ($this->cash_amount ?? 0)
+            + (float) ($this->instapay_amount ?? 0)
+            + (float) ($this->wallet_amount ?? 0)
+            + (float) ($this->fawry_amount ?? 0),
+            2
+        );
     }
 
     // ── Labels (Arabic) ──
@@ -48,6 +73,7 @@ class Expense extends Model
             'maintenance' => 'صيانة',
             'renovation' => 'تجديد',
             'utilities' => 'مرافق',
+            'electricity' => 'شحن كهرباء',
             'worker_wages' => 'أجور عمال',
             'employee_advance' => 'سلفة موظف',
             'salary' => 'راتب',
@@ -65,6 +91,16 @@ class Expense extends Model
     public function safeTransactions(): MorphMany
     {
         return $this->morphMany(SafeTransaction::class, 'reference');
+    }
+
+    public function fawryTransactions(): MorphMany
+    {
+        return $this->morphMany(FawryTransaction::class, 'reference');
+    }
+
+    public function fawryMachine(): BelongsTo
+    {
+        return $this->belongsTo(FawryMachine::class);
     }
 
     public function employee(): BelongsTo

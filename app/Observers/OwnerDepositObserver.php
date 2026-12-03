@@ -2,6 +2,8 @@
 
 namespace App\Observers;
 
+use App\Models\FawryMachine;
+use App\Models\FawryTransaction;
 use App\Models\OwnerDeposit;
 use App\Models\SafeTransaction;
 use App\Services\SafeBalanceService;
@@ -14,10 +16,11 @@ class OwnerDepositObserver
 
     public function saved(OwnerDeposit $deposit): void
     {
-        // Remove old transactions to avoid duplicates when updating
         SafeTransaction::where('reference_type', OwnerDeposit::class)
             ->where('reference_id', $deposit->id)
             ->delete();
+
+        $this->syncFawryTransaction($deposit);
 
         $snapshot = $this->balanceService->getBalanceSnapshot();
 
@@ -36,6 +39,38 @@ class OwnerDepositObserver
         if ($deposit->fawry_amount > 0) {
             $this->createTransaction($deposit, 'digital', 'fawry', $deposit->fawry_amount, $snapshot);
         }
+    }
+
+    protected function syncFawryTransaction(OwnerDeposit $deposit): void
+    {
+        $fawryAmount = round((float) ($deposit->fawry_amount ?? 0), 2);
+        if ($fawryAmount <= 0) {
+            $deposit->fawryTransactions()->delete();
+            return;
+        }
+
+        $machineId = $deposit->fawry_machine_id
+            ?: FawryMachine::findOrCreateByCode('reception', 'ماكينة فوري - الريسبشن')->id;
+        $walletType = in_array($deposit->fawry_wallet_type, ['main', 'cashout'], true)
+            ? $deposit->fawry_wallet_type
+            : 'main';
+
+        $deposit->fawryTransactions()->updateOrCreate(
+            [
+                'reference_type' => OwnerDeposit::class,
+                'reference_id' => $deposit->id,
+            ],
+            [
+                'fawry_machine_id' => $machineId,
+                'transaction_date' => $deposit->deposit_date->toDateString(),
+                'type' => 'owner_deposit',
+                'wallet_type' => $walletType,
+                'direction' => 'in',
+                'amount' => $fawryAmount,
+                'funding_source' => 'external',
+                'notes' => $deposit->notes ?: "إيداع / رصيد ابتدائي فوري ({$deposit->deposit_date->format('Y-m-d')})",
+            ]
+        );
     }
 
     protected function createTransaction(OwnerDeposit $deposit, string $source, ?string $channel, float $amount, array $snapshot): void
@@ -58,6 +93,10 @@ class OwnerDepositObserver
     public function deleted(OwnerDeposit $deposit): void
     {
         SafeTransaction::where('reference_type', OwnerDeposit::class)
+            ->where('reference_id', $deposit->id)
+            ->delete();
+
+        FawryTransaction::where('reference_type', OwnerDeposit::class)
             ->where('reference_id', $deposit->id)
             ->delete();
     }

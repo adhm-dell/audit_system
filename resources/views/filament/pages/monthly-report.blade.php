@@ -164,8 +164,22 @@
         </x-filament::section>
     @endif
 
-    {{-- Debt Payments --}}
-    <x-filament::section icon="heroicon-o-credit-card" heading="إجمالي مدفوعات المديونيات" class="mt-6">
-        <p class="text-2xl font-bold text-info-500">{{ number_format($data['totalDebtPayments'], 2) }} ج.م</p>
-    </x-filament::section>
-</x-filament-panels::page>
+        {{-- Debt Payments --}}
+        <x-filament::section icon="heroicon-o-credit-card" heading="إجمالي مدفوعات المديونيات" class="mt-6">
+            <p class="text-2xl font-bold text-info-500">{{ number_format($data['totalDebtPayments'], 2) }} ج.م</p>
+        </x-filament::section>
+
+        {{-- Shortages & Surpluses --}}
+        <x-filament::section icon="heroicon-o-scale" heading="العجز والزيادة في الأظرف" class="mt-6">
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-gray-500 dark:text-gray-400">إجمالي العجز (مخصوم من الخزنة)</span>
+                    <span class="font-bold text-danger-500">{{ number_format($data['totalShortages'], 2) }} ج.م</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-gray-500 dark:text-gray-400">إجمالي الزيادة (مضافة للخزنة)</span>
+                    <span class="font-bold text-success-500">{{ number_format($data['totalSurpluses'], 2) }} ج.م</span>
+                </div>
+            </div>
+        </x-filament::section>
+    </x-filament-panels::page>

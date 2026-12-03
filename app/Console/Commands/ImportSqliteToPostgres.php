@@ -29,6 +29,8 @@ class ImportSqliteToPostgres extends Command
         'expenses',
         'debts',
         'bar_envelopes',
+        'fawry_machines',
+        'fawry_transactions',
         'debt_installments',
         'debt_payments',
         'employee_transactions',

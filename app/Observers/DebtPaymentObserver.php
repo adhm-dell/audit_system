@@ -3,6 +3,8 @@
 namespace App\Observers;
 
 use App\Models\DebtPayment;
+use App\Models\FawryMachine;
+use App\Models\FawryTransaction;
 use App\Models\SafeTransaction;
 use App\Services\DebtService;
 use App\Services\SafeBalanceService;
@@ -22,6 +24,30 @@ class DebtPaymentObserver
 
         $debt = $payment->debt;
         $direction = $debt->direction === 'payable' ? 'out' : 'in';
+
+        $fawryAmount = round((float) ($payment->fawry_amount ?? 0), 2);
+        if ($fawryAmount > 0) {
+            $machine = FawryMachine::findOrCreateByCode('reception', 'ماكينة فوري - الريسبشن');
+            FawryTransaction::updateOrCreate(
+                [
+                    'reference_type' => DebtPayment::class,
+                    'reference_id' => $payment->id,
+                ],
+                [
+                    'fawry_machine_id' => $machine->id,
+                    'transaction_date' => $payment->payment_date->toDateString(),
+                    'type' => 'debt_payment',
+                    'wallet_type' => 'cashout',
+                    'direction' => $direction,
+                    'amount' => $fawryAmount,
+                    'notes' => "دفعة مديونية فوري ({$payment->payment_date->format('Y-m-d')})",
+                ]
+            );
+        } else {
+            FawryTransaction::where('reference_type', DebtPayment::class)
+                ->where('reference_id', $payment->id)
+                ->delete();
+        }
 
         $snapshot = $this->balanceService->getBalanceSnapshot();
 
@@ -67,6 +93,10 @@ class DebtPaymentObserver
     public function deleted(DebtPayment $payment): void
     {
         SafeTransaction::where('reference_type', DebtPayment::class)
+            ->where('reference_id', $payment->id)
+            ->delete();
+
+        FawryTransaction::where('reference_type', DebtPayment::class)
             ->where('reference_id', $payment->id)
             ->delete();
 

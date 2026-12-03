@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\DailyEnvelopeResource\Pages;
+use App\Filament\Support\EnvelopeFormHelper;
 use App\Models\DailyEnvelope;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -162,6 +163,8 @@ class DailyEnvelopeResource extends Resource
                             ->prefix('ج.م'),
                     ]),
 
+                EnvelopeFormHelper::adjustmentSection(),
+
                 Forms\Components\Section::make('المعاينة — سيُضاف للخزنة')
                     ->icon('heroicon-o-eye')
                     ->columns(2)
@@ -169,37 +172,31 @@ class DailyEnvelopeResource extends Resource
                         Forms\Components\Placeholder::make('preview_cash')
                             ->label('🏦 صافي الكاش للخزنة')
                             ->content(function (Forms\Get $get) {
-                                $cash = floatval($get('cash_total') ?? 0);
                                 $items = $get('items') ?? [];
                                 $expenses = floatval(array_sum(array_column($items, 'amount')));
-                                $deducted = $get('expenses_already_deducted');
-                                $paidFrom = $get('expenses_paid_from') ?? 'cash';
+                                $preview = EnvelopeFormHelper::computePreviewTotals(
+                                    $get,
+                                    $expenses,
+                                    (bool) $get('expenses_already_deducted'),
+                                    (string) ($get('expenses_paid_from') ?? 'cash'),
+                                );
 
-                                if ($deducted) {
-                                    return number_format($cash, 2) . ' ج.م';
-                                }
-                                if ($paidFrom === 'cash') {
-                                    return number_format($cash - $expenses, 2) . ' ج.م';
-                                }
-                                return number_format($cash, 2) . ' ج.م';
+                                return number_format($preview['cash'], 2) . ' ج.م';
                             }),
 
                         Forms\Components\Placeholder::make('preview_digital')
                             ->label('📡 صافي الشبكة')
                             ->content(function (Forms\Get $get) {
-                                $network = floatval($get('network_instapay_total')) + floatval($get('network_wallet_total')) + floatval($get('network_fawry_total'));
                                 $items = $get('items') ?? [];
                                 $expenses = floatval(array_sum(array_column($items, 'amount')));
-                                $deducted = $get('expenses_already_deducted');
-                                $paidFrom = $get('expenses_paid_from') ?? 'cash';
+                                $preview = EnvelopeFormHelper::computePreviewTotals(
+                                    $get,
+                                    $expenses,
+                                    (bool) $get('expenses_already_deducted'),
+                                    (string) ($get('expenses_paid_from') ?? 'cash'),
+                                );
 
-                                if ($deducted) {
-                                    return number_format($network, 2) . ' ج.م';
-                                }
-                                if ($paidFrom === 'digital') {
-                                    return number_format($network - $expenses, 2) . ' ج.م';
-                                }
-                                return number_format($network, 2) . ' ج.م';
+                                return number_format($preview['digital'], 2) . ' ج.م';
                             }),
                     ]),
 
@@ -216,6 +213,7 @@ class DailyEnvelopeResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with('shortageEmployee'))
             ->defaultSort('envelope_date', 'desc')
             ->columns([
                 Tables\Columns\TextColumn::make('envelope_date')
@@ -238,6 +236,8 @@ class DailyEnvelopeResource extends Resource
                     ->label('المصاريف')
                     ->money('EGP')
                     ->sortable(),
+
+                ...EnvelopeFormHelper::adjustmentTableColumns(),
 
                 Tables\Columns\TextColumn::make('net_cash_to_safe')
                     ->label('صافي الكاش')

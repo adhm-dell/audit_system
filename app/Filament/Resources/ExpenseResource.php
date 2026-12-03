@@ -3,8 +3,10 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\ExpenseResource\Pages;
-use App\Models\Expense;
 use App\Models\Employee;
+use App\Models\Expense;
+use App\Models\FawryMachine;
+use App\Services\FawryService;
 use App\Services\SafeBalanceService;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -41,7 +43,12 @@ class ExpenseResource extends Resource
                             ->options(Expense::categoryLabels())
                             ->required()
                             ->searchable()
-                            ->live(),
+                            ->live()
+                            ->afterStateUpdated(function (?string $state, Forms\Set $set, Forms\Get $get): void {
+                                if ($state === 'electricity' && blank($get('title'))) {
+                                    $set('title', 'شحن كهرباء');
+                                }
+                            }),
 
                         Forms\Components\Toggle::make('is_split')
                             ->label('تقسيم المبلغ (Split Payment)')
@@ -74,17 +81,32 @@ class ExpenseResource extends Resource
                                     if ($amount <= 0) return;
                                     
                                     $source = $get('single_source');
+                                    if ($source === 'fawry') {
+                                        $machineId = (int) ($get('fawry_machine_id') ?? 0);
+                                        if (! $machineId) {
+                                            $fail('يرجى اختيار ماكينة فوري أولاً.');
+                                            return;
+                                        }
+                                        $balance = app(FawryService::class)->getWalletBalance($machineId, 'main');
+                                        if ($record && (int) $record->fawry_machine_id === $machineId) {
+                                            $balance += floatval($record->fawry_amount);
+                                        }
+                                        if ($amount > $balance + 0.001) {
+                                            $fail('الرصيد الرئيسي في ماكينة فوري غير كافٍ. المتاح: ' . number_format($balance, 2) . ' ج.م');
+                                        }
+                                        return;
+                                    }
+
                                     $service = app(SafeBalanceService::class);
                                     
                                     if ($source === 'cash') $balance = $service->getBalance('cash');
-                                    elseif (in_array($source, ['instapay', 'wallet', 'fawry'])) $balance = $service->getBalance('digital', $source);
+                                    elseif (in_array($source, ['instapay', 'wallet'])) $balance = $service->getBalance('digital', $source);
                                     else return;
 
                                     if ($record) {
                                         if ($source === 'cash') $balance += floatval($record->cash_amount);
                                         elseif ($source === 'instapay') $balance += floatval($record->instapay_amount);
                                         elseif ($source === 'wallet') $balance += floatval($record->wallet_amount);
-                                        elseif ($source === 'fawry') $balance += floatval($record->fawry_amount);
                                     }
 
                                     if ($amount > $balance) {
@@ -99,9 +121,10 @@ class ExpenseResource extends Resource
                                 'cash' => 'نقدي',
                                 'instapay' => 'إنستاباي',
                                 'wallet' => 'محفظة',
-                                'fawry' => 'فوري',
+                                'fawry' => 'فوري (الرصيد الرئيسي للماكينة)',
                             ])
                             ->default('cash')
+                            ->live()
                             ->visible(fn(Forms\Get $get) => !$get('is_split'))
                             ->required(fn(Forms\Get $get) => !$get('is_split'))
                             ->afterStateHydrated(function ($component, ?Expense $record) {
@@ -188,29 +211,48 @@ class ExpenseResource extends Resource
                             }),
 
                         Forms\Components\TextInput::make('fawry_amount')
-                            ->label('مبلغ فوري')
+                            ->label('مبلغ فوري (من الرصيد الرئيسي)')
                             ->numeric()
                             ->default(0)
                             ->prefix('ج.م')
-                            ->live(onBlur: true)
+                            ->live(debounce: 250)
+                            ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set): void {
+                                if (floatval($state ?? 0) > 0 && ! $get('fawry_machine_id')) {
+                                    $set('fawry_machine_id', FawryMachine::where('code', 'reception')->value('id'));
+                                }
+                            })
                             ->visible(fn(Forms\Get $get) => $get('is_split'))
                             ->rule(function (Forms\Get $get, ?Expense $record) {
                                 return function (string $attribute, $value, \Closure $fail) use ($get, $record) {
                                     $amount = floatval($value);
                                     if ($amount <= 0) return;
-                                    
-                                    $service = app(SafeBalanceService::class);
-                                    $balance = $service->getBalance('digital', 'fawry');
-                                    
-                                    if ($record) {
+
+                                    $machineId = (int) ($get('fawry_machine_id') ?? 0);
+                                    if (! $machineId) {
+                                        $fail('يرجى اختيار ماكينة فوري أولاً.');
+                                        return;
+                                    }
+
+                                    $balance = app(FawryService::class)->getWalletBalance($machineId, 'main');
+                                    if ($record && (int) $record->fawry_machine_id === $machineId) {
                                         $balance += floatval($record->fawry_amount);
                                     }
 
-                                    if ($amount > $balance) {
-                                        $fail('رصيد فوري غير كافٍ. المتاح: ' . number_format($balance, 2) . ' ج.م');
+                                    if ($amount > $balance + 0.001) {
+                                        $fail('الرصيد الرئيسي في ماكينة فوري غير كافٍ. المتاح: ' . number_format($balance, 2) . ' ج.م');
                                     }
                                 };
                             }),
+
+                        Forms\Components\Select::make('fawry_machine_id')
+                            ->label('ماكينة فوري')
+                            ->options(fn () => FawryMachine::where('is_active', true)->get()->mapWithKeys(fn (FawryMachine $m) => [
+                                $m->id => "{$m->name} (الرئيسي: " . number_format($m->main_balance, 2) . ' ج.م)',
+                            ]))
+                            ->default(fn () => FawryMachine::where('code', 'reception')->value('id'))
+                            ->visible(fn (Forms\Get $get): bool => (! $get('is_split') && $get('single_source') === 'fawry') || ($get('is_split') && floatval($get('fawry_amount') ?? 0) > 0))
+                            ->required(fn (Forms\Get $get): bool => (! $get('is_split') && $get('single_source') === 'fawry') || ($get('is_split') && floatval($get('fawry_amount') ?? 0) > 0))
+                            ->live(),
 
                         Forms\Components\Select::make('employee_id')
                             ->label('الموظف')
@@ -301,6 +343,11 @@ class ExpenseResource extends Resource
                 Tables\Columns\TextColumn::make('fawry_amount')
                     ->label('فوري')
                     ->money('EGP')
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                Tables\Columns\TextColumn::make('fawryMachine.name')
+                    ->label('ماكينة فوري')
+                    ->placeholder('-')
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 Tables\Columns\TextColumn::make('paid_to')

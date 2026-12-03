@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\BarEnvelopeResource\Pages;
+use App\Filament\Support\EnvelopeFormHelper;
 use App\Models\BarEnvelope;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -99,6 +100,21 @@ class BarEnvelopeResource extends Resource
                             ->helperText('إذا كان هناك مبيعات على الحساب خلال اليوم ولم تسدد، سيتم إنشاء مديونية بهذا المبلغ باسم "عملاء البار"'),
                     ]),
 
+                EnvelopeFormHelper::adjustmentSection(),
+
+                Forms\Components\Section::make('المعاينة — سيُضاف للخزنة')
+                    ->icon('heroicon-o-eye')
+                    ->columns(2)
+                    ->schema([
+                        Forms\Components\Placeholder::make('preview_cash')
+                            ->label('🏦 صافي الكاش للخزنة')
+                            ->content(fn (Forms\Get $get): string => number_format(EnvelopeFormHelper::computePreviewTotals($get)['cash'], 2) . ' ج.م'),
+
+                        Forms\Components\Placeholder::make('preview_digital')
+                            ->label('📡 صافي الشبكة')
+                            ->content(fn (Forms\Get $get): string => number_format(EnvelopeFormHelper::computePreviewTotals($get)['digital'], 2) . ' ج.م'),
+                    ]),
+
                 Forms\Components\Section::make('ملاحظات')
                     ->schema([
                         Forms\Components\Textarea::make('notes')
@@ -112,6 +128,7 @@ class BarEnvelopeResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with('shortageEmployee'))
             ->defaultSort('bar_date', 'desc')
             ->columns([
                 Tables\Columns\TextColumn::make('bar_date')
@@ -129,6 +146,20 @@ class BarEnvelopeResource extends Resource
                     ->label('إجمالي الشبكة')
                     ->money('EGP')
                     ->sortable(),
+
+                ...EnvelopeFormHelper::adjustmentTableColumns(),
+
+                Tables\Columns\TextColumn::make('net_cash_to_safe')
+                    ->label('صافي الكاش')
+                    ->money('EGP')
+                    ->sortable()
+                    ->color(fn ($state) => $state >= 0 ? 'success' : 'danger'),
+
+                Tables\Columns\TextColumn::make('net_digital')
+                    ->label('صافي الشبكة')
+                    ->money('EGP')
+                    ->sortable()
+                    ->color(fn ($state) => $state >= 0 ? 'success' : 'danger'),
 
                 Tables\Columns\TextColumn::make('debts_total')
                     ->label('المديونيات')

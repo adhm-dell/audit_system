@@ -17,6 +17,7 @@ use App\Observers\DebtPaymentObserver;
 use App\Observers\OwnerWithdrawalObserver;
 use App\Observers\OwnerDepositObserver;
 use App\Services\DebtService;
+use App\Services\FawryService;
 use App\Services\NotificationService;
 use App\Services\SafeBalanceService;
 use Illuminate\Support\Facades\URL;
@@ -30,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(SafeBalanceService::class);
+        $this->app->singleton(FawryService::class);
         $this->app->singleton(DebtService::class);
         $this->app->singleton(NotificationService::class);
     }

@@ -41,9 +41,12 @@ class SafeLedger extends Page implements HasTable
                     ->color(fn(string $state) => match ($state) {
                         'daily_deposit' => 'success',
                         'bar_deposit' => 'success',
+                        'owner_deposit' => 'success',
                         'owner_withdrawal' => 'warning',
                         'expense' => 'danger',
                         'debt_payment' => 'info',
+                        'fawry_topup' => 'primary',
+                        'fawry_withdraw' => 'info',
                         default => 'gray',
                     }),
 

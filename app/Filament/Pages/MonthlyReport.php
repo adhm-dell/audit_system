@@ -78,8 +78,13 @@ class MonthlyReport extends Page implements HasForms
         $totalCashDeposits = DailyEnvelope::whereBetween('envelope_date', [$start, $end])->sum('net_cash_to_safe');
         $totalDigitalDeposits = DailyEnvelope::whereBetween('envelope_date', [$start, $end])->sum('net_digital');
 
-        $barTotalCash = BarEnvelope::whereBetween('bar_date', [$start, $end])->sum('cash_total');
-        $barTotalDigital = BarEnvelope::whereBetween('bar_date', [$start, $end])->sum('network_total');
+        $barTotalCash = BarEnvelope::whereBetween('bar_date', [$start, $end])->sum('net_cash_to_safe');
+        $barTotalDigital = BarEnvelope::whereBetween('bar_date', [$start, $end])->sum('net_digital');
+
+        $totalShortages = DailyEnvelope::whereBetween('envelope_date', [$start, $end])->sum('shortage_amount')
+            + BarEnvelope::whereBetween('bar_date', [$start, $end])->sum('shortage_amount');
+        $totalSurpluses = DailyEnvelope::whereBetween('envelope_date', [$start, $end])->sum('surplus_amount')
+            + BarEnvelope::whereBetween('bar_date', [$start, $end])->sum('surplus_amount');
 
         $barDebtsCreated = BarEnvelope::whereBetween('bar_date', [$start, $end])->sum('debts_total');
         $barDebtsCollected = DebtPayment::whereBetween('payment_date', [$start, $end])
@@ -140,7 +145,8 @@ class MonthlyReport extends Page implements HasForms
 
         $allExpenses = collect();
         foreach ($expenses as $e) {
-            $allExpenses->push(['category' => $e->category, 'amount' => $e->amount]);
+            $amt = $e->total_amount > 0 ? $e->total_amount : (float) ($e->amount ?? 0);
+            $allExpenses->push(['category' => $e->category, 'amount' => $amt]);
         }
         foreach ($envelopeItems as $item) {
             $allExpenses->push(['category' => $item->category, 'amount' => $item->amount]);
@@ -172,6 +178,8 @@ class MonthlyReport extends Page implements HasForms
             'barTotalDigital' => $barTotalDigital,
             'barDebtsCreated' => $barDebtsCreated,
             'barDebtsCollected' => $barDebtsCollected,
+            'totalShortages' => $totalShortages,
+            'totalSurpluses' => $totalSurpluses,
             'totalInstapay' => $totalInstapay,
             'totalWallet' => $totalWallet,
             'totalFawry' => $totalFawry,

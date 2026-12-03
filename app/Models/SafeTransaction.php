@@ -36,8 +36,11 @@ class SafeTransaction extends Model
             'daily_deposit' => 'إيداع يومي',
             'bar_deposit' => 'إيراد بار',
             'owner_withdrawal' => 'مسحوبات شريك',
+            'owner_deposit' => 'إيداع شريك',
             'expense' => 'مصروفات',
             'debt_payment' => 'تسديد مديونية',
+            'fawry_topup' => 'شحن ماكينة فوري',
+            'fawry_withdraw' => 'تصفية كاش أوت فوري',
         ];
     }
 

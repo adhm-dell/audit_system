@@ -9,6 +9,7 @@ use App\Models\BarEnvelope;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class MonthlySummaryWidget extends BaseWidget
 {
@@ -20,16 +21,16 @@ class MonthlySummaryWidget extends BaseWidget
         $endOfMonth = Carbon::now()->endOfMonth();
 
         $totalWithdrawals = OwnerWithdrawal::whereBetween('withdrawal_date', [$startOfMonth, $endOfMonth])
-            ->sum('amount');
+            ->sum(DB::raw('COALESCE(cash_amount, 0) + COALESCE(instapay_amount, 0) + COALESCE(wallet_amount, 0) + COALESCE(fawry_amount, 0)'));
 
         $totalExpenses = Expense::whereBetween('expense_date', [$startOfMonth, $endOfMonth])
-            ->sum('amount');
+            ->sum(DB::raw('COALESCE(NULLIF(COALESCE(cash_amount, 0) + COALESCE(instapay_amount, 0) + COALESCE(wallet_amount, 0) + COALESCE(fawry_amount, 0), 0), amount, 0)'));
 
         $gymDeposits = DailyEnvelope::whereBetween('envelope_date', [$startOfMonth, $endOfMonth])
-            ->sum('cash_total') + DailyEnvelope::whereBetween('envelope_date', [$startOfMonth, $endOfMonth])->sum('network_total');
+            ->sum('net_cash_to_safe') + DailyEnvelope::whereBetween('envelope_date', [$startOfMonth, $endOfMonth])->sum('net_digital');
 
         $barDeposits = BarEnvelope::whereBetween('bar_date', [$startOfMonth, $endOfMonth])
-            ->sum('cash_total') + BarEnvelope::whereBetween('bar_date', [$startOfMonth, $endOfMonth])->sum('network_total');
+            ->sum('net_cash_to_safe') + BarEnvelope::whereBetween('bar_date', [$startOfMonth, $endOfMonth])->sum('net_digital');
 
         return [
             Stat::make('مسحوبات الشهر', number_format($totalWithdrawals, 2) . ' ج.م')
