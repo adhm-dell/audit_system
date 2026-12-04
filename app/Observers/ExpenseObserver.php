@@ -19,6 +19,12 @@ class ExpenseObserver
             ->where('reference_id', $expense->id)
             ->delete();
 
+        // Envelope-linked expenses are already accounted for by the parent envelope's net_cash / net_digital / Fawry sync
+        if ($expense->reference_type !== null) {
+            $expense->fawryTransactions()->delete();
+            return;
+        }
+
         $this->syncFawryTransaction($expense);
 
         $snapshot = $this->balanceService->getBalanceSnapshot();

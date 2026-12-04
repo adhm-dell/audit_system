@@ -26,11 +26,15 @@ class MonthlySummaryWidget extends BaseWidget
         $totalExpenses = Expense::whereBetween('expense_date', [$startOfMonth, $endOfMonth])
             ->sum(DB::raw('COALESCE(NULLIF(COALESCE(cash_amount, 0) + COALESCE(instapay_amount, 0) + COALESCE(wallet_amount, 0) + COALESCE(fawry_amount, 0), 0), amount, 0)'));
 
-        $gymDeposits = DailyEnvelope::whereBetween('envelope_date', [$startOfMonth, $endOfMonth])
-            ->sum('net_cash_to_safe') + DailyEnvelope::whereBetween('envelope_date', [$startOfMonth, $endOfMonth])->sum('net_digital');
+        $gymQuery = DailyEnvelope::whereBetween('envelope_date', [$startOfMonth, $endOfMonth]);
+        $gymDeposits = (clone $gymQuery)->sum('net_cash_to_safe') + (clone $gymQuery)->sum('net_digital');
+        $gymCashCollected = (float) (clone $gymQuery)->sum('cash_total');
+        $gymNetworkCollected = (float) (clone $gymQuery)->sum('network_total');
 
-        $barDeposits = BarEnvelope::whereBetween('bar_date', [$startOfMonth, $endOfMonth])
-            ->sum('net_cash_to_safe') + BarEnvelope::whereBetween('bar_date', [$startOfMonth, $endOfMonth])->sum('net_digital');
+        $barQuery = BarEnvelope::whereBetween('bar_date', [$startOfMonth, $endOfMonth]);
+        $barDeposits = (clone $barQuery)->sum('net_cash_to_safe') + (clone $barQuery)->sum('net_digital');
+        $barCashCollected = (float) (clone $barQuery)->sum('cash_total');
+        $barNetworkCollected = (float) (clone $barQuery)->sum('network_total');
 
         return [
             Stat::make('مسحوبات الشهر', number_format($totalWithdrawals, 2) . ' ج.م')
@@ -46,12 +50,12 @@ class MonthlySummaryWidget extends BaseWidget
                 ->icon('heroicon-o-receipt-percent'),
 
             Stat::make('إيداعات الجيم', number_format($gymDeposits, 2) . ' ج.م')
-                ->description('كاش + شبكة')
+                ->description('كاش: ' . number_format($gymCashCollected, 2) . ' + شبكة: ' . number_format($gymNetworkCollected, 2))
                 ->color('success')
                 ->icon('heroicon-o-arrow-down-tray'),
 
             Stat::make('إيداعات البار', number_format($barDeposits, 2) . ' ج.م')
-                ->description('كاش + شبكة')
+                ->description('كاش: ' . number_format($barCashCollected, 2) . ' + شبكة: ' . number_format($barNetworkCollected, 2))
                 ->color('success')
                 ->icon('heroicon-o-building-storefront'),
         ];

@@ -301,7 +301,16 @@ class ExpenseResource extends Resource
                 Tables\Columns\TextColumn::make('title')
                     ->label('العنوان')
                     ->searchable()
-                    ->limit(40),
+                    ->limit(45),
+
+                Tables\Columns\TextColumn::make('source_label')
+                    ->label('المصدر')
+                    ->badge()
+                    ->color(fn (Expense $record): string => match ($record->reference_type) {
+                        \App\Models\DailyEnvelopeItem::class => 'info',
+                        \App\Models\BarEnvelopeItem::class => 'warning',
+                        default => 'gray',
+                    }),
 
                 Tables\Columns\TextColumn::make('category')
                     ->label('التصنيف')
@@ -359,6 +368,22 @@ class ExpenseResource extends Resource
                     ->label('التصنيف')
                     ->options(Expense::categoryLabels()),
 
+                Tables\Filters\SelectFilter::make('source')
+                    ->label('المصدر')
+                    ->options([
+                        'direct' => 'مصروف مباشر',
+                        'daily_envelope' => 'ظرف الريسبشن',
+                        'bar_envelope' => 'ظرف البار',
+                    ])
+                    ->query(function ($query, array $data) {
+                        return match ($data['value'] ?? null) {
+                            'direct' => $query->whereNull('reference_type'),
+                            'daily_envelope' => $query->where('reference_type', \App\Models\DailyEnvelopeItem::class),
+                            'bar_envelope' => $query->where('reference_type', \App\Models\BarEnvelopeItem::class),
+                            default => $query,
+                        };
+                    }),
+
 
 
                 Tables\Filters\Filter::make('date_range')
@@ -373,12 +398,15 @@ class ExpenseResource extends Resource
                     }),
             ])
             ->actions([
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                Tables\Actions\EditAction::make()
+                    ->visible(fn (Expense $record): bool => $record->reference_type === null),
+                Tables\Actions\DeleteAction::make()
+                    ->visible(fn (Expense $record): bool => $record->reference_type === null),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->action(fn ($records) => $records->filter(fn (Expense $r) => $r->reference_type === null)->each->delete()),
                 ]),
             ]);
     }

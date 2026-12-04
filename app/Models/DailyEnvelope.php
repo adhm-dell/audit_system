@@ -59,6 +59,10 @@ class DailyEnvelope extends Model
             $envelope->normalizeAdjustments();
             $envelope->computeNetValues();
         });
+
+        static::deleting(function (DailyEnvelope $envelope) {
+            $envelope->deleteItemExpenses(DailyEnvelopeItem::class);
+        });
     }
 
     public function recalculate(): void
@@ -74,18 +78,7 @@ class DailyEnvelope extends Model
 
     public function computeNetValues(): void
     {
-        $cashNet = (float) $this->cash_total;
-        $digitalNet = (float) $this->network_total;
-
-        if (! $this->expenses_already_deducted) {
-            if ($this->expenses_paid_from === 'cash') {
-                $cashNet -= (float) $this->expenses_total;
-            } else {
-                $digitalNet -= (float) $this->expenses_total;
-            }
-        }
-
-        [$this->net_cash_to_safe, $this->net_digital] = $this->applyAdjustmentOffsets($cashNet, $digitalNet);
+        $this->computeEnvelopeNetValues();
     }
 
     // ── Relations ──

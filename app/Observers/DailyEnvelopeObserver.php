@@ -21,6 +21,12 @@ class DailyEnvelopeObserver
             'ماكينة فوري - الريسبشن',
             'ظرف الريسبشن',
         );
+        $envelope->syncEnvelopeExpenses(
+            $envelope->envelope_date,
+            'ظرف الريسبشن',
+            'reception',
+            'ماكينة فوري - الريسبشن',
+        );
     }
 
     public function deleted(DailyEnvelope $envelope): void

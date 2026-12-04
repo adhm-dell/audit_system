@@ -136,20 +136,13 @@ class MonthlyReport extends Page implements HasForms
 
         $totalWithdrawals = array_sum(array_column($withdrawalsByOwner, 'total'));
 
-        // Expenses by category
+        // Expenses by category (already includes envelope-linked expenses)
         $expenses = Expense::whereBetween('expense_date', [$start, $end])->get();
-        
-        $envelopeItems = \App\Models\DailyEnvelopeItem::whereHas('dailyEnvelope', function ($q) use ($start, $end) {
-            $q->whereBetween('envelope_date', [$start, $end]);
-        })->get();
 
         $allExpenses = collect();
         foreach ($expenses as $e) {
             $amt = $e->total_amount > 0 ? $e->total_amount : (float) ($e->amount ?? 0);
             $allExpenses->push(['category' => $e->category, 'amount' => $amt]);
-        }
-        foreach ($envelopeItems as $item) {
-            $allExpenses->push(['category' => $item->category, 'amount' => $item->amount]);
         }
 
         $expensesByCategory = $allExpenses->groupBy('category')

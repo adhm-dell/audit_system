@@ -4,6 +4,7 @@ namespace App\Models\Concerns;
 
 use App\Models\Employee;
 use App\Models\EmployeeTransaction;
+use App\Models\Expense;
 use App\Models\FawryMachine;
 use App\Models\FawryTransaction;
 use App\Models\SafeTransaction;
@@ -205,5 +206,98 @@ trait HasEnvelopeAdjustments
         $this->safeTransactions()->delete();
         $this->employeeTransactions()->delete();
         $this->fawryTransactions()->delete();
+    }
+
+    public function computeEnvelopeNetValues(): void
+    {
+        $cashNet = (float) $this->cash_total;
+        $digitalNet = (float) $this->network_total;
+
+        if (! $this->expenses_already_deducted) {
+            if ($this->expenses_paid_from === 'cash') {
+                $cashNet -= (float) ($this->expenses_total ?? 0);
+            } else {
+                $digitalNet -= (float) ($this->expenses_total ?? 0);
+            }
+        }
+
+        [$this->net_cash_to_safe, $this->net_digital] = $this->applyAdjustmentOffsets($cashNet, $digitalNet);
+    }
+
+    public function syncEnvelopeExpenses(
+        Carbon|string $date,
+        string $envelopeLabel,
+        string $fawryMachineCode,
+        string $defaultMachineName,
+    ): void {
+        $parsedDate = $date instanceof Carbon ? $date : Carbon::parse($date);
+        $items = $this->items()->get();
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        $itemClass = get_class($items->first());
+        $fawryMachineId = null;
+        if (! $this->expenses_already_deducted && $this->expenses_paid_from === 'digital' && $this->digital_channel === 'fawry') {
+            $fawryMachineId = FawryMachine::findOrCreateByCode($fawryMachineCode, $defaultMachineName)->id;
+        }
+
+        $categoryLabels = $itemClass::categoryLabels();
+
+        foreach ($items as $item) {
+            $amount = round((float) $item->amount, 2);
+            $cash = 0.0;
+            $instapay = 0.0;
+            $wallet = 0.0;
+            $fawry = 0.0;
+
+            if ($this->expenses_already_deducted || $this->expenses_paid_from === 'cash') {
+                $cash = $amount;
+            } elseif ($this->digital_channel === 'instapay') {
+                $instapay = $amount;
+            } elseif ($this->digital_channel === 'wallet') {
+                $wallet = $amount;
+            } elseif ($this->digital_channel === 'fawry') {
+                $fawry = $amount;
+            } else {
+                $cash = $amount;
+            }
+
+            $catLabel = $categoryLabels[$item->category] ?? $item->category;
+            $title = $item->paid_to
+                ? "{$catLabel} - {$item->paid_to} ({$envelopeLabel})"
+                : "{$catLabel} ({$envelopeLabel})";
+
+            Expense::updateOrCreate(
+                [
+                    'reference_type' => $itemClass,
+                    'reference_id' => $item->id,
+                ],
+                [
+                    'expense_date' => $parsedDate->toDateString(),
+                    'title' => $title,
+                    'category' => $item->category,
+                    'amount' => $amount,
+                    'cash_amount' => $cash,
+                    'instapay_amount' => $instapay,
+                    'wallet_amount' => $wallet,
+                    'fawry_amount' => $fawry,
+                    'fawry_machine_id' => $fawryMachineId,
+                    'employee_id' => $item->employee_id,
+                    'paid_to' => $item->paid_to,
+                    'notes' => $item->notes,
+                ]
+            );
+        }
+    }
+
+    public function deleteItemExpenses(string $itemClass): void
+    {
+        $itemIds = $this->items()->pluck('id');
+        if ($itemIds->isNotEmpty()) {
+            Expense::where('reference_type', $itemClass)
+                ->whereIn('reference_id', $itemIds)
+                ->delete();
+        }
     }
 }

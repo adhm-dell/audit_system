@@ -32,7 +32,7 @@ class SafeBalanceService
             ->sum('amount');
 
         $withdrawals = OwnerWithdrawal::sum('cash_amount');
-        $expenses = Expense::sum('cash_amount');
+        $expenses = Expense::whereNull('reference_type')->sum('cash_amount');
 
         $debtPaymentsOut = DebtPayment::whereHas('debt', fn ($q) => $q->where('direction', 'payable'))
             ->sum('cash_amount');
@@ -57,10 +57,14 @@ class SafeBalanceService
         $envelopeExpenses = DailyEnvelope::where('expenses_already_deducted', false)
             ->where('expenses_paid_from', 'digital')
             ->where('digital_channel', $channel)
-            ->sum('expenses_total');
+            ->sum('expenses_total')
+            + BarEnvelope::where('expenses_already_deducted', false)
+                ->where('expenses_paid_from', 'digital')
+                ->where('digital_channel', $channel)
+                ->sum('expenses_total');
 
         $withdrawals = OwnerWithdrawal::sum("{$channel}_amount");
-        $expenses = Expense::sum("{$channel}_amount");
+        $expenses = Expense::whereNull('reference_type')->sum("{$channel}_amount");
 
         $debtPaymentsOut = DebtPayment::whereHas('debt', fn ($q) => $q->where('direction', 'payable'))
             ->sum("{$channel}_amount");
@@ -110,7 +114,11 @@ class SafeBalanceService
         $unallocatedExpenses = DailyEnvelope::where('expenses_already_deducted', false)
             ->where('expenses_paid_from', 'digital')
             ->whereNull('digital_channel')
-            ->sum('expenses_total');
+            ->sum('expenses_total')
+            + BarEnvelope::where('expenses_already_deducted', false)
+                ->where('expenses_paid_from', 'digital')
+                ->whereNull('digital_channel')
+                ->sum('expenses_total');
 
         return (float) ($surpluses - $shortages - $unallocatedExpenses);
     }
@@ -158,7 +166,7 @@ class SafeBalanceService
                 ->where('funding_source', 'cash')
                 ->sum('amount');
             $withdrawals = OwnerWithdrawal::where('withdrawal_date', '<=', $date)->sum('cash_amount');
-            $expenses = Expense::where('expense_date', '<=', $date)->sum('cash_amount');
+            $expenses = Expense::whereNull('reference_type')->where('expense_date', '<=', $date)->sum('cash_amount');
             $debtPaymentsOut = DebtPayment::where('payment_date', '<=', $date)
                 ->whereHas('debt', fn ($q) => $q->where('direction', 'payable'))->sum('cash_amount');
             $debtPaymentsIn = DebtPayment::where('payment_date', '<=', $date)
@@ -180,7 +188,8 @@ class SafeBalanceService
             ->sum('amount');
         $withdrawals = OwnerWithdrawal::where('withdrawal_date', '<=', $date)
             ->sum(DB::raw('instapay_amount + wallet_amount + fawry_amount'));
-        $expenses = Expense::where('expense_date', '<=', $date)
+        $expenses = Expense::whereNull('reference_type')
+            ->where('expense_date', '<=', $date)
             ->sum(DB::raw('instapay_amount + wallet_amount + fawry_amount'));
         $debtPaymentsOut = DebtPayment::where('payment_date', '<=', $date)
             ->whereHas('debt', fn ($q) => $q->where('direction', 'payable'))

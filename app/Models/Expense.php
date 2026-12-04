@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class Expense extends Model
 {
@@ -22,6 +23,8 @@ class Expense extends Model
         'paid_to',
         'attachment_path',
         'notes',
+        'reference_type',
+        'reference_id',
     ];
 
     protected function casts(): array
@@ -87,7 +90,20 @@ class Expense extends Model
         return static::categoryLabels()[$this->category] ?? $this->category;
     }
 
+    public function getSourceLabelAttribute(): string
+    {
+        return match ($this->reference_type) {
+            DailyEnvelopeItem::class => 'ظرف الريسبشن',
+            BarEnvelopeItem::class => 'ظرف البار',
+            default => 'مصروف مباشر',
+        };
+    }
+
     // ── Relations ──
+    public function reference(): MorphTo
+    {
+        return $this->morphTo();
+    }
     public function safeTransactions(): MorphMany
     {
         return $this->morphMany(SafeTransaction::class, 'reference');

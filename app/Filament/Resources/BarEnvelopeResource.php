@@ -37,6 +37,8 @@ class BarEnvelopeResource extends Resource
                             ->default(now())
                             ->native(false)
                             ->displayFormat('Y-m-d'),
+
+                        EnvelopeFormHelper::expensesAlreadyDeductedToggle(),
                     ]),
 
                 Forms\Components\Section::make('المبالغ المحصلة')
@@ -85,7 +87,11 @@ class BarEnvelopeResource extends Resource
                             ->dehydrated(false)
                             ->placeholder(fn (Forms\Get $get) => floatval($get('network_instapay_total')) + floatval($get('network_wallet_total')) + floatval($get('network_fawry_total')))
                             ->prefix('ج.م'),
+
+                        ...EnvelopeFormHelper::expensePaymentFields(),
                     ]),
+
+                EnvelopeFormHelper::expensesSection(),
 
                 Forms\Components\Section::make('المديونيات')
                     ->icon('heroicon-o-clipboard-document-list')
@@ -102,18 +108,7 @@ class BarEnvelopeResource extends Resource
 
                 EnvelopeFormHelper::adjustmentSection(),
 
-                Forms\Components\Section::make('المعاينة — سيُضاف للخزنة')
-                    ->icon('heroicon-o-eye')
-                    ->columns(2)
-                    ->schema([
-                        Forms\Components\Placeholder::make('preview_cash')
-                            ->label('🏦 صافي الكاش للخزنة')
-                            ->content(fn (Forms\Get $get): string => number_format(EnvelopeFormHelper::computePreviewTotals($get)['cash'], 2) . ' ج.م'),
-
-                        Forms\Components\Placeholder::make('preview_digital')
-                            ->label('📡 صافي الشبكة')
-                            ->content(fn (Forms\Get $get): string => number_format(EnvelopeFormHelper::computePreviewTotals($get)['digital'], 2) . ' ج.م'),
-                    ]),
+                EnvelopeFormHelper::previewSection(),
 
                 Forms\Components\Section::make('ملاحظات')
                     ->schema([
@@ -146,6 +141,12 @@ class BarEnvelopeResource extends Resource
                     ->label('إجمالي الشبكة')
                     ->money('EGP')
                     ->sortable(),
+
+                Tables\Columns\TextColumn::make('expenses_total')
+                    ->label('المصاريف')
+                    ->money('EGP')
+                    ->sortable()
+                    ->color('danger'),
 
                 ...EnvelopeFormHelper::adjustmentTableColumns(),
 

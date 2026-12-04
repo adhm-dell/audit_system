@@ -2,6 +2,8 @@
 
 namespace App\Filament\Widgets;
 
+use App\Models\BarEnvelope;
+use App\Models\DailyEnvelope;
 use App\Services\SafeBalanceService;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -21,12 +23,20 @@ class SafeBalanceWidget extends BaseWidget
         $digitalAdjustment = round($digitalTotal - ($instapay + $wallet + $fawry), 2);
         $total = $cash + $digitalTotal;
 
-        $totalDescription = $digitalAdjustment != 0.0
-            ? 'الكاش + الشبكة (تسويات الشبكة العامة: ' . number_format($digitalAdjustment, 2) . ' ج.م)'
-            : 'الكاش + جميع القنوات الرقمية';
+        $receptionCash = (float) DailyEnvelope::sum('cash_total');
+        $barCash = (float) BarEnvelope::sum('cash_total');
+        $receptionNetwork = (float) DailyEnvelope::sum('network_total');
+        $barNetwork = (float) BarEnvelope::sum('network_total');
+
+        $cashDescription = 'محصّل: ' . number_format($receptionCash, 2) . ' ريسبشن + ' . number_format($barCash, 2) . ' بار';
+        $totalDescription = 'شبكة محصّلة: ' . number_format($receptionNetwork, 2) . ' ريسبشن + ' . number_format($barNetwork, 2) . ' بار';
+        if ($digitalAdjustment != 0.0) {
+            $totalDescription .= ' | تسويات: ' . number_format($digitalAdjustment, 2) . ' ج.م';
+        }
 
         return [
             Stat::make('رصيد الكاش', number_format($cash, 2) . ' ج.م')
+                ->description($cashDescription)
                 ->color($cash >= 0 ? 'success' : 'danger')
                 ->icon('heroicon-o-banknotes'),
 

@@ -22,6 +22,12 @@ class BarEnvelopeObserver
             'ماكينة فوري - البار',
             'ظرف البار',
         );
+        $envelope->syncEnvelopeExpenses(
+            $envelope->bar_date,
+            'ظرف البار',
+            'bar',
+            'ماكينة فوري - البار',
+        );
 
         if ($envelope->debts_total > 0 && ! $envelope->debt_id) {
             $debt = Debt::create([
